@@ -28,80 +28,18 @@ on:
 permissions: {}
 
 jobs:
-  release:
-    permissions:
-      contents: read
-      packages: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_release.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
+  delivery:
+    permissions: {actions: read, contents: write, deployments: write, packages: write}
+    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_delivery.yml@809f2087f7145159a227ed5490b71bc7f41dd0e9
     with:
-      stable_release: true
+      native: true
+      stable_release: ${{ inputs.docker }}
       force: ${{ inputs.force }}
-      dry_run: ${{ inputs.maven_central != true || inputs.github_packages != true || inputs.docker != true }}
-
-  native:
-    needs:
-      - release
-    if: ${{ always() && !cancelled() && needs.release.result == 'success' }}
-    permissions:
-      contents: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_build_native.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
-    with:
-      ref: ${{ needs.release.outputs.commit_sha }}
-      version: ${{ needs.release.outputs.version }}
-
-  central:
-    needs:
-      - release
-      - native
-    if: ${{ always() && !cancelled() && needs.release.result == 'success' && needs.native.result == 'success' }}
-    permissions:
-      actions: read
-      contents: read
-      deployments: write
-      packages: read
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_publish_central.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
+      maven_central: ${{ inputs.maven_central }}
+      github_packages: ${{ inputs.github_packages }}
+      docker: ${{ inputs.docker }}
     secrets:
       CENTRAL_USER: ${{ secrets.CENTRAL_USER }}
       CENTRAL_PASS: ${{ secrets.CENTRAL_PASS }}
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-
-  packages:
-    needs:
-      - release
-      - native
-    if: ${{ always() && !cancelled() && needs.release.result == 'success' && needs.native.result == 'success' }}
-    permissions:
-      actions: read
-      contents: read
-      deployments: write
-      packages: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_publish_github_packages.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
-
-  docker:
-    needs:
-      - release
-      - native
-    if: ${{ always() && !cancelled() && needs.release.result == 'success' && needs.native.result == 'success' }}
-    permissions:
-      actions: read
-      packages: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_publish_docker.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
-    with:
-      version: ${{ needs.release.outputs.version }}
-
-  github:
-    needs:
-      - release
-      - native
-      - central
-      - packages
-      - docker
-    if: ${{ always() && !cancelled() && needs.release.outputs.dry_run == 'false' && !endsWith(needs.release.outputs.version, '-SNAPSHOT') && needs.release.result == 'success' && needs.native.result == 'success' && needs.central.result == 'success' && needs.packages.result == 'success' && needs.docker.result == 'success' }}
-    permissions:
-      actions: read
-      contents: write
-    uses: YunaBraska/YunaBraska/.github/workflows/wc_java_create_github_release.yml@32f5eb60a4b7abea42365cb657bbac638c5df0c9
-    with:
-      commit_sha: ${{ needs.release.outputs.commit_sha }}
-      version: ${{ needs.release.outputs.version }}
