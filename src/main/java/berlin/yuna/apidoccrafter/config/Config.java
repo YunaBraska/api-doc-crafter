@@ -44,7 +44,7 @@ public class Config {
     public static final String SWAGGER_LINKS = CONFIG_PREFIX + "swagger_links";
     public static final String SWAGGER_TITLE = CONFIG_PREFIX + "swagger_title";
 
-    public static final String SORT_EXTENSIONS = CONFIG_PREFIX + "adc_sort_extensions";
+    public static final String SORT_EXTENSIONS = CONFIG_PREFIX + "sort_extensions";
     public static final String SORT_SERVERS = CONFIG_PREFIX + "sort_servers";
     public static final String SORT_SECURITY = CONFIG_PREFIX + "sort_security";
     public static final String SORT_TAGS = CONFIG_PREFIX + "sort_tags";

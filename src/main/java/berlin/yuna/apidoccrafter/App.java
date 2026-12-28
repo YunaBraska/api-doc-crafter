@@ -6,6 +6,8 @@ import io.swagger.v3.oas.models.OpenAPI;
 
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.LinkOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,6 +37,7 @@ import static berlin.yuna.apidoccrafter.util.Util.download;
 import static berlin.yuna.apidoccrafter.util.Util.filenameJson;
 import static berlin.yuna.apidoccrafter.util.Util.filenameYaml;
 import static berlin.yuna.apidoccrafter.util.Util.mkdir;
+import static berlin.yuna.apidoccrafter.util.Util.openApiWriter;
 import static berlin.yuna.apidoccrafter.util.Util.replaceVariables;
 import static berlin.yuna.apidoccrafter.util.Util.safeJsonMapper;
 import static berlin.yuna.apidoccrafter.util.Util.safeYamlMapper;
@@ -112,30 +115,37 @@ public class App {
 
     private static Path parseOutputDir(final String outputDirArg, final Path inputDir) {
         final Path result = !hasText(outputDirArg) ? ofNullable(inputDir.getParent()).orElse(inputDir).resolve("swagger_output") : Path.of(outputDirArg);
-        if (Files.exists(result) && !Files.isDirectory(result)) {
-            System.err.println("[ERROR] outputDir [" + result + "] is not a directory");
-        } else {
-            if (Files.exists(result))
-                deleteFolder(result);
-            mkdir(result);
+        try {
+            if (Files.exists(result, LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isDirectory(result, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IllegalArgumentException("outputDir [" + result + "] must be a directory, not a file or symbolic link");
+                }
+                final Path target = result.toRealPath();
+                if (inputDir.toRealPath().startsWith(target) || Path.of("").toRealPath().startsWith(target)) {
+                    throw new IllegalArgumentException("outputDir [" + result + "] contains the input or working directory");
+                }
+                deleteFolder(target);
+            }
+            Files.createDirectories(result);
+        } catch (final IOException e) {
+            throw new UncheckedIOException("Cannot prepare outputDir [" + result + "]", e);
         }
         System.out.println("[INFO] OutputDir [" + result + "]");
         return result;
     }
 
     private static Path parseWorkDir(final String workDirArg) {
-        Path result = Path.of(!hasText(workDirArg) || ".".equals(workDirArg.trim()) ? System.getProperty("user.dir") : workDirArg);
-        if (!Files.exists(result))
-            System.err.println("[ERROR] workDir [" + result + "] does not exist");
-        if (!Files.isDirectory(result))
-            System.err.println("[ERROR] workDir [" + result + "] is not a directory");
+        final Path result = Path.of(!hasText(workDirArg) || ".".equals(workDirArg.trim()) ? System.getProperty("user.dir") : workDirArg);
+        if (!Files.isDirectory(result)) {
+            throw new IllegalArgumentException("workDir [" + result + "] is not an existing directory");
+        }
         System.out.println("[INFO] WorkDir [" + result + "]");
         return result;
     }
 
     private static void saveYaml(final OpenAPI mergedApi, final Path outputPath) {
         try (FileWriter writer = new FileWriter(outputPath.toFile())) {
-            writer.write(replaceVariables(safeYamlMapper.writerWithDefaultPrettyPrinter().writeValueAsString(mergedApi)));
+            writer.write(replaceVariables(openApiWriter(safeYamlMapper).withDefaultPrettyPrinter().writeValueAsString(mergedApi)));
             System.out.println("[INFO] Generated [" + outputPath + "]");
         } catch (IOException e) {
             System.err.println("[ERROR] Failed to save [" + outputPath + "] cause [" + e.getClass().getSimpleName() + "] message [" + e.getMessage() + "]");
@@ -144,7 +154,7 @@ public class App {
 
     private static void saveJson(final OpenAPI mergedApi, final Path outputPath) {
         try (FileWriter writer = new FileWriter(outputPath.toFile())) {
-            writer.write(replaceVariables(safeJsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(mergedApi)));
+            writer.write(replaceVariables(openApiWriter(safeJsonMapper).withDefaultPrettyPrinter().writeValueAsString(mergedApi)));
             System.out.println("[INFO] Generated [" + outputPath + "]");
         } catch (IOException e) {
             System.err.println("[ERROR] Failed to save [" + outputPath + "] cause [" + e.getClass().getSimpleName() + "] message [" + e.getMessage() + "]");
