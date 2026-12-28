@@ -34,6 +34,7 @@ import static berlin.yuna.apidoccrafter.util.Util.displayName;
 import static berlin.yuna.apidoccrafter.util.Util.filenameHtml;
 import static berlin.yuna.apidoccrafter.util.Util.filenameJson;
 import static berlin.yuna.apidoccrafter.util.Util.filenameYaml;
+import static berlin.yuna.apidoccrafter.util.Util.openApiWriter;
 import static berlin.yuna.apidoccrafter.util.Util.readResource;
 import static berlin.yuna.apidoccrafter.util.Util.replaceVariables;
 import static berlin.yuna.apidoccrafter.util.Util.safeJsonMapper;
@@ -150,7 +151,7 @@ public class HtmlGenerator {
 
     private static String openApiToJson(final OpenAPI openApi) {
         try {
-            return safeJsonMapper.writeValueAsString(openApi);
+            return openApiWriter(safeJsonMapper).writeValueAsString(openApi);
         } catch (IOException e) {
             System.err.println("[ERROR] Failed to write json cause [" + e.getClass().getSimpleName() + "] message [" + e.getMessage() + "]");
             return "{}";

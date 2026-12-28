@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.core.util.Yaml;
@@ -13,12 +14,14 @@ import io.swagger.v3.oas.models.info.Info;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
@@ -30,8 +33,12 @@ import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static berlin.yuna.apidoccrafter.config.Config.CONFIG_PREFIX;
+import static berlin.yuna.apidoccrafter.config.Config.SORT_TAGS;
+import static berlin.yuna.apidoccrafter.config.Config.config;
 import static berlin.yuna.apidoccrafter.config.Config.getEncoding;
 import static berlin.yuna.apidoccrafter.config.Config.getRemovePattern;
+import static berlin.yuna.apidoccrafter.config.Config.sortBy;
 import static berlin.yuna.typemap.logic.ArgsDecoder.hasText;
 import static java.util.Optional.ofNullable;
 
@@ -65,6 +72,20 @@ public class Util {
         .configure(JsonParser.Feature.ALLOW_TRAILING_COMMA, true)
         .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
         .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+
+    /**
+     * Preserves the order chosen by the merger when a map uses a custom sort order.
+     * Tags are lists and do not affect map ordering.
+     *
+     * @param mapper JSON or YAML mapper
+     * @return a writer for the current action inputs
+     */
+    public static ObjectWriter openApiWriter(final ObjectMapper mapper) {
+        final boolean sortKeys = config().keySet().stream().map(String::valueOf)
+            .filter(key -> key.startsWith(CONFIG_PREFIX + "sort_") && !SORT_TAGS.equals(key))
+            .allMatch(key -> Boolean.TRUE.equals(sortBy(key)));
+        return sortKeys ? mapper.writer() : mapper.writer().without(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+    }
 
     /**
      * Matches a string against a glob pattern.
@@ -170,17 +191,22 @@ public class Util {
     }
 
     /**
-     * Deletes a folder and all its contents recursively.
+     * Deletes a directory tree without following symbolic links.
      *
-     * @param folder The folder to delete.
+     * @param folder directory or file to remove
+     * @throws UncheckedIOException if cleanup fails
      */
     public static void deleteFolder(final Path folder) {
-        if (folder == null || !Files.exists(folder)) return;
-        try (Stream<Path> stream = Files.isDirectory(folder) ? Files.list(folder) : Stream.empty()) {
-            stream.forEach(Util::deleteFolder);
+        if (folder == null || Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) return;
+        try {
+            if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
+                try (final Stream<Path> children = Files.list(folder)) {
+                    children.forEach(Util::deleteFolder);
+                }
+            }
             Files.delete(folder);
-        } catch (IOException e) {
-            System.err.println("[ERROR] Failed to delete [" + folder + "] cause [" + e.getClass().getSimpleName() + "] message [" + e.getMessage() + "]");
+        } catch (final IOException e) {
+            throw new UncheckedIOException("Cannot delete [" + folder + "]", e);
         }
     }
 

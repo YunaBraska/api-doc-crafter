@@ -13,6 +13,7 @@ import io.swagger.v3.oas.models.tags.Tag;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import io.swagger.v3.parser.core.models.ParseOptions;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -173,7 +174,9 @@ public class Processor {
      */
     public static Optional<Map.Entry<Path, OpenAPI>> toOpenAPIFile(final boolean enableObjectMapper, final Path filePath) {
         final Path cleanFile = cleanFile(filePath);
-        return Stream.of(
+        final Stream<ParseResult> results;
+        try {
+            results = Stream.of(
                 parseWith(OpenAPIV3Parser.class.getSimpleName(), p -> new OpenAPIV3Parser().readLocation(p.toString(), null, null).getOpenAPI(), filePath),
                 parseWith(OpenAPIParser.class.getSimpleName(), p -> new OpenAPIParser().readLocation(p.toString(), null, null).getOpenAPI(), filePath),
                 parseWith("modified." + OpenAPIV3Parser.class.getSimpleName(), p -> new OpenAPIV3Parser().readLocation(p.toString(), null, null).getOpenAPI(), cleanFile),
@@ -187,9 +190,17 @@ public class Processor {
                 }, cleanFile),
                 !enableObjectMapper ? null : parseWith("Json." + safeJsonMapper.getClass().getSimpleName(), p -> safeJsonMapper.readValue(Files.readString(p), OpenAPI.class), filePath),
                 !enableObjectMapper ? null : parseWith("Yaml." + safeYamlMapper.getClass().getSimpleName(), p -> safeYamlMapper.readValue(Files.readString(p), OpenAPI.class), filePath)
-            )
-            .parallel()
-            .filter(Objects::nonNull)
+            );
+        } finally {
+            if (!cleanFile.equals(filePath)) {
+                try {
+                    Files.deleteIfExists(cleanFile);
+                } catch (final IOException e) {
+                    System.err.println("[ERROR] Cannot remove temporary file [" + cleanFile + "]: " + e.getMessage());
+                }
+            }
+        }
+        return results.filter(Objects::nonNull)
             .filter(pr -> pr.api() != null && pr.jsonSize() > 20) // 20 == empty OpenAPI file
             .max(Comparator.comparingInt(ParseResult::jsonSize))
             .map(pr -> {

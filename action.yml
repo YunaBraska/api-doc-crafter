@@ -38,7 +38,7 @@ inputs:
     required: true
     default: "."
   output_dir:
-    description: "[PATH] Directory to save the output files."
+    description: "[PATH] Dedicated output directory. Its contents are deleted before generation. It must not contain the input or working directory."
     required: false
     default: "./swagger_output"
   file_download:
@@ -57,11 +57,11 @@ inputs:
     required: false
     default: "100"
   enable_object_mapper:
-    description: "[BOOL] Enable Objectmapper additional to the OpenApiParser for more compatibility - can fail due reflection usage."
+    description: "[BOOL] Use ObjectMapper in addition to the OpenAPI parser. Requires reflection support."
     required: false
-    default: "100"
+    default: "false"
   sort_extensions:
-    description: "[BOOL] Sort OpenAPI extensions alphabetically."
+    description: "Order OpenAPI extensions by key (true for ascending, false for descending, none to preserve input order)."
     required: false
   sort_servers:
     description: "[BOOL] Sort OpenAPI servers alphabetically."
